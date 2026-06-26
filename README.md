@@ -2,97 +2,40 @@
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+<p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+# BNETS Central Clearing & Settlement System (PaySwiCsys) - Backend
 
-## Description
+Dit is de repository van de **NestJS Backend API** voor de BNETS Clearing Engine (PaySwiCsys). Het systeem is ontworpen voor het verwerken van interbancaire transacties, het berekenen van netto posities (netting) per bank en het finaliseren van settlements ten behoeve van de Centrale Bank.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+---
 
-## Project setup
+## 🚀 Het Ontwikkelproces & Architectuur Transitie
+
+Tijdens de realisatie van dit project is de applicatie-architectuur ingrijpend geoptimaliseerd om de stabiliteit en schaalbaarheid te garanderen.
+
+### 1. Probleemanalyse (Monolithische frictie)
+In de eerste fase waren de React-frontendcomponenten (`.tsx` schermen) direct binnen de `src/` map van dit NestJS-project geplaatst. Dit leidde tot kritieke build-fouten:
+* **TypeScript JSX Compiler Error (TS17004):** De NestJS backend is geconfigureerd voor server-side Node.js code en weigerde HTML-achtige syntax te compileren zonder de juiste compiler-flags.
+* **Script Mismatches:** Scripts voor de frontend (`npm run dev`) botsten met de opstartlogica van de backend.
+
+### 2. De Oplossing: Separation of Concerns (SoC)
+Om dit op te lossen is het project rigoureus opgesplitst in een ontkoppelde **Full-Stack architectuur**:
+* **Backend (`nw` - deze repo):** Een pure NestJS REST API aangedreven door Prisma ORM en aangesloten op de database.
+* **Frontend:** Een onafhankelijke React SPA (Single Page Application) aangedreven door Vite en Tailwind CSS.
+
+### 3. CORS & API Integratie
+Om communicatie tussen de frontend (`port 5173`) en deze backend (`port 3000`) mogelijk te maken, is **Cross-Origin Resource Sharing (CORS)** geactiveerd in `main.ts`. De API stelt nu de volgende vitale endpoints beschikbaar voor de frontend-operator:
+* `GET /api/clearing/transactions` - Haalt de 50 nieuwste transacties op voor de monitor.
+* `GET /api/clearing/sessions` - Vraagt de actuele clearing-sessies en netting-kaarten op.
+* `POST /api/clearing/run-pipeline` - Triggert de volledige back-end cyclus: *Genereer mock-data ➡️ Voer Clearing uit ➡️ Finaliseer Settlement & Rapporten*.
+
+---
+
+## 🛠️ Project Setup
+
+Zorg ervoor dat je de afhankelijkheden installeert voordat je de server start:
 
 ```bash
 $ npm install
-```
 
-## Compile and run the project
-
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
