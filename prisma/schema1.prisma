@@ -1,0 +1,224 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+model Bank {
+  id        String   @id @default(uuid())
+  bankCode  String   @unique
+  bankName  String
+  bic       String?
+  country   String?
+
+  branches  BankBranch[]
+  accounts  Account[]
+
+  createdAt DateTime @default(now())
+}
+model BankBranch {
+  id         String   @id @default(uuid())
+  bankId     String
+  branchCode String
+  branchName String?
+  city       String?
+
+  bank       Bank     @relation(fields: [bankId], references: [id])
+
+  createdAt  DateTime @default(now())
+}
+model Customer {
+  id             String   @id @default(uuid())
+  customerNumber String   @unique
+  fullName       String
+  email          String?
+
+  accounts       Account[]
+
+  createdAt      DateTime @default(now())
+}
+model Account {
+  id               String   @id @default(uuid())
+
+  customerId       String
+  bankId           String
+
+  iban             String   @unique
+  currency         String   @default("EUR")
+
+  availableBalance Decimal  @db.Decimal(18,2)
+  ledgerBalance    Decimal  @db.Decimal(18,2)
+
+  status           String   @default("ACTIVE")
+
+  customer         Customer @relation(fields: [customerId], references: [id])
+  bank             Bank     @relation(fields: [bankId], references: [id])
+
+  cards            Card[]
+  entries          TransactionEntry[]
+
+  createdAt        DateTime @default(now())
+}
+model Card {
+  id          String   @id @default(uuid())
+
+  accountId   String
+
+  pan         String   @unique
+  maskedPan   String?
+
+  expiryMonth Int
+  expiryYear  Int
+
+  pinHash     String
+  status      String   @default("ACTIVE")
+
+  account     Account  @relation(fields: [accountId], references: [id])
+
+  transactions Transaction[]
+
+  createdAt   DateTime @default(now())
+}
+model ATM {
+  id           String   @id @default(uuid())
+  atmCode      String   @unique
+  bankId       String?
+
+  locationName String?
+  city         String?
+
+  status       String   @default("ACTIVE")
+
+  createdAt    DateTime @default(now())
+}
+model POSTerminal {
+  id                   String   @id @default(uuid())
+  terminalId           String   @unique
+
+  merchantName         String
+  merchantCategoryCode String?
+
+  bankId               String?
+
+  status               String   @default("ACTIVE")
+
+  createdAt            DateTime @default(now())
+}
+model Transaction {
+  id                   String   @id @default(uuid())
+
+  transactionReference String   @unique
+
+  cardId               String?
+
+  issuingBankId        String?
+  acquiringBankId      String?
+
+  terminalType         String
+  terminalId           String?
+
+  transactionType      String
+  transactionStatus    String
+
+  amount               Decimal  @db.Decimal(18,2)
+  currency             String   @default("EUR")
+
+  transactionTimestamp DateTime
+  settlementDate       DateTime?
+
+  card                 Card?    @relation(fields: [cardId], references: [id])
+
+  entries              TransactionEntry[]
+  authorizations       AuthorizationLog[]
+
+  createdAt            DateTime @default(now())
+}
+model TransactionEntry {
+  id            String   @id @default(uuid())
+
+  transactionId String
+  accountId     String?
+
+  entryType     String
+  amount        Decimal @db.Decimal(18,2)
+
+  transaction   Transaction @relation(fields: [transactionId], references: [id])
+  account       Account?    @relation(fields: [accountId], references: [id])
+
+  createdAt     DateTime @default(now())
+}
+model AuthorizationLog {
+  id             String   @id @default(uuid())
+
+  transactionId  String
+
+  requestPayload Json
+  responsePayload Json
+
+  responseCode   String?
+  approved       Boolean
+
+  transaction    Transaction @relation(fields: [transactionId], references: [id])
+
+  createdAt      DateTime @default(now())
+}
+model ClearingBatch {
+  id             String   @id @default(uuid())
+
+  batchReference String   @unique
+  businessDate   DateTime
+  cutoffTime     String   @default("15:00:00")
+
+  status         String
+
+  createdAt      DateTime @default(now())
+}
+model SettlementBatch {
+  id             String   @id @default(uuid())
+
+  batchReference String   @unique
+  settlementDate DateTime
+
+  status         String
+
+  positions      SettlementPosition[]
+
+  createdAt      DateTime @default(now())
+}
+model SettlementPosition {
+  id                 String   @id @default(uuid())
+
+  settlementBatchId  String
+  bankId             String
+
+  debitTotal         Decimal @db.Decimal(18,2)
+  creditTotal        Decimal @db.Decimal(18,2)
+  netPosition        Decimal @db.Decimal(18,2)
+
+  settlementBatch    SettlementBatch @relation(fields: [settlementBatchId], references: [id])
+
+  createdAt          DateTime @default(now())
+}
+model HolidayCalendar {
+  id          String   @id @default(uuid())
+
+  holidayDate DateTime @unique
+  holidayName String
+  countryCode String
+
+  createdAt   DateTime @default(now())
+}
+model AuditLog {
+  id         String   @id @default(uuid())
+
+  entityType String
+  entityId   String?
+
+  action     String
+
+  metadata   Json?
+
+  createdAt  DateTime @default(now())
+}

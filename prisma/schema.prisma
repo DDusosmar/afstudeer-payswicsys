@@ -1,0 +1,199 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// === ENUMS ===
+enum ParticipantStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TransactionStatus {
+  PENDING
+  QUEUED
+  SETTLED
+  FAILED
+}
+
+enum SettlementStatus {
+  PENDING
+  QUEUED
+  SETTLED
+  FAILED
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// === MODELS ===
+
+model Participant {
+  id                 BigInt            @id @default(autoincrement())
+  participantCode    String            @unique @db.VarChar(10) @map("participant_code")
+  participantName    String            @db.VarChar(100) @map("participant_name")
+  participantRole    String            @db.VarChar(20) @map("participant_role") // e.g., ISSUER, ACQUIRER, BOTH
+  settlementAccount  String            @db.VarChar(30) @map("settlement_account")
+  status             ParticipantStatus @default(ACTIVE)
+  createdAt          DateTime          @default(now()) @map("created_at")
+
+  // Relaties
+  issuingTransactions  Transaction[]    @relation("IssuerRelation")
+  acquiringTransactions Transaction[]   @relation("AcquirerRelation")
+  clearingResults      ClearingResult[]
+
+  @@map("participants")
+}
+
+model IsoMessageType {
+  id          BigInt        @id @default(autoincrement())
+  mti         String        @unique @db.VarChar(4) // e.g., 0200, 0210
+  description String        @db.VarChar(100)
+  transactions Transaction[]
+
+  @@map("iso_message_types")
+}
+
+model TransactionType {
+  id          BigInt        @id @default(autoincrement())
+  code        String        @unique @db.VarChar(20) // e.g., CW, POS, BAL
+  description String        @db.VarChar(100)
+  transactions Transaction[]
+
+  @@map("transaction_types")
+}
+
+// === VOEG DEZE ENUM/TABEL TOE ===
+model IsoResponseCode {
+  id          BigInt        @id @default(autoincrement())
+  code        String        @unique @db.VarChar(2) // e.g., "00", "51", "55"
+  description String        @db.VarChar(100)
+  isApproved  Boolean       @default(false) @map("is_approved")
+  transactions Transaction[]
+
+  @@map("iso_response_codes")
+}
+
+// === GEUPDATE TRANSACTIONS MODEL ===
+model Transaction {
+  id                  BigInt            @id @default(autoincrement())
+  uuid                String            @unique @db.Uuid
+  stan                String            @db.VarChar(12)
+  rrn                 String            @db.VarChar(20)
+  participantIssId    BigInt            @map("participant_iss_id")
+  participantAcqId    BigInt            @map("participant_acq_id")
+  transactionTypeId   BigInt            @map("transaction_type_id")
+  mtiId               BigInt            @map("mti_id")
+  responseCodeId      BigInt            @map("response_code_id") // Relatie naar de nieuwe tabel
+  amount              Decimal           @db.Decimal(18, 2)
+  interchangeFee      Decimal           @default(0.00) @db.Decimal(18, 2) @map("interchange_fee") // NIEUW: SRD 10 voor CW
+  currency            String            @default("SRD") @db.VarChar(3)
+  terminalId          String            @db.VarChar(20) @map("terminal_id")
+  cardPanMasked       String            @db.VarChar(30) @map("card_pan_masked")
+  transactionStatus   TransactionStatus @default(PENDING) @map("transaction_status")
+  transactionDatetime DateTime          @map("transaction_datetime")
+  businessDate        DateTime          @db.Date @map("business_date")
+  settlementDate      DateTime          @db.Date @map("settlement_date")
+  settlementStatus    SettlementStatus  @default(PENDING) @map("settlement_status")
+  clearingSessionId   BigInt?           @map("clearing_session_id")
+  createdAt           DateTime          @default(now()) @map("created_at")
+
+  // Relaties
+  issuer            Participant      @relation("IssuerRelation", fields: [participantIssId], references: [id])
+  acquirer          Participant      @relation("AcquirerRelation", fields: [participantAcqId], references: [id])
+  transactionType   TransactionType  @relation(fields: [transactionTypeId], references: [id])
+  mti               IsoMessageType   @relation(fields: [mtiId], references: [id])
+  responseCodeRel   IsoResponseCode  @relation(fields: [responseCodeId], references: [id]) // NIEUW
+  clearingSession   ClearingSession? @relation(fields: [clearingSessionId], references: [id])
+  validationErrors  ValidationError[]
+  auditLogs         AuditLog[]
+
+  @@index([settlementDate, settlementStatus])
+  @@map("transactions")
+}
+
+model ValidationError {
+  id            BigInt      @id @default(autoincrement())
+  transactionId BigInt      @map("transaction_id")
+  errorCode     String      @db.VarChar(50) @map("error_code")
+  errorMessage  String      @db.Text @map("error_message")
+  severity      Severity    @default(HIGH)
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  // Relaties
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@map("validation_errors")
+}
+
+model ClearingSession {
+  id                BigInt           @id @default(autoincrement())
+  sessionDate       DateTime         @db.Date @map("session_date")
+  startedAt         DateTime         @default(now()) @map("started_at")
+  endedAt           DateTime?        @map("ended_at")
+  totalTransactions Int              @default(0) @map("total_transactions")
+  totalAmount       Decimal          @default(0) @db.Decimal(18, 2) @map("total_amount")
+  status            SettlementStatus @default(PENDING)
+
+  // Relaties
+  transactions      Transaction[]
+  clearingResults   ClearingResult[]
+
+  @@map("clearing_sessions")
+}
+
+model ClearingResult {
+  id                BigInt           @id @default(autoincrement())
+  clearingSessionId BigInt           @map("clearing_session_id")
+  participantId     BigInt           @map("participant_id")
+  totalDebits       Decimal          @db.Decimal(18, 2) @map("total_debits")
+  totalCredits      Decimal          @db.Decimal(18, 2) @map("total_credits")
+  netPosition       Decimal          @db.Decimal(18, 2) @map("net_position")
+  settlementStatus  SettlementStatus @default(PENDING) @map("settlement_status")
+
+  // Relaties
+  clearingSession   ClearingSession  @relation(fields: [clearingSessionId], references: [id])
+  participant       Participant      @relation(fields: [participantId], references: [id])
+
+  @@map("clearing_results")
+}
+
+model SettlementCalendar {
+  id                  BigInt   @id @default(autoincrement())
+  businessDate        DateTime @unique @db.Date @map("business_date")
+  isBusinessDay       Boolean  @map("is_business_day")
+  holidayName         String?  @db.VarChar(100) @map("holiday_name")
+  settlementBatchDate DateTime @db.Date @map("settlement_batch_date")
+
+  @@map("settlement_calendar")
+}
+
+model Holiday {
+  id          BigInt   @id @default(autoincrement())
+  holidayDate DateTime @unique @db.Date @map("holiday_date")
+  holidayName String   @db.VarChar(100) @map("holiday_name")
+  isActive    Boolean  @default(true) @map("is_active")
+
+  @@map("holidays")
+}
+
+model AuditLog {
+  id            BigInt   @id @default(autoincrement())
+  logLevel      String   @db.VarChar(20) @map("log_level") // e.g., INFO, WARN, ERROR
+  moduleName    String   @db.VarChar(50) @map("module_name")
+  message       String   @db.Text
+  transactionId BigInt?  @map("transaction_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  // Relaties
+  transaction   Transaction? @relation(fields: [transactionId], references: [id])
+
+  @@map("audit_logs")
+}
